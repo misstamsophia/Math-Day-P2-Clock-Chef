@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>時鐘小廚神</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* 自訂動畫效果 */
+    @keyframes scale-in {
+      0% { transform: scale(0) rotate(-20deg); opacity: 0; }
+      70% { transform: scale(1.2) rotate(10deg); opacity: 1; }
+      100% { transform: scale(1) rotate(0deg); opacity: 1; }
+    }
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-10px) rotate(-5deg); }
+      50% { transform: translateX(10px) rotate(5deg); }
+      75% { transform: translateX(-10px) rotate(-5deg); }
+    }
+    @keyframes ping-custom {
+      0% { transform: scale(1); opacity: 1; }
+      75%, 100% { transform: scale(2); opacity: 0; }
+    }
+    .animate-shake {
+      animation: shake 0.4s ease-in-out;
+    }
+    .animate-scale-in {
+      animation: scale-in 0.5s ease-out forwards;
+    }
+    .bubble-anim {
+      animation: ping-custom 1.5s cubic-bezier(0, 0, 0.2, 1) forwards;
+    }
+
+    /* 防止長按選取文字及選單 */
+    body {
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+  </style>
+</head>
+<body class="bg-orange-50 font-sans overflow-hidden touch-none">
+
+  <!-- ================= 開始畫面 ================= -->
+  <div id="start-screen" class="flex flex-col items-center justify-center min-h-screen p-4">
+    <div class="bg-white p-8 rounded-3xl shadow-xl max-w-lg w-full text-center border-4 border-orange-300">
+      <div class="text-6xl mb-4">🐱‍🍳⏰</div>
+      <h1 class="text-4xl font-black text-orange-600 mb-6 tracking-wide">時鐘小廚神</h1>
+      <p class="text-xl text-gray-700 mb-8 leading-relaxed">
+        廚師貓的菜準備出爐啦！<br/>
+        請看看鐘面，<span class="font-bold text-orange-500">選出正確的時間</span>。<br/>
+        限時 <strong class="text-red-500 text-2xl">30</strong> 秒。<br/>
+        <span class="inline-block mt-3 text-green-700 font-bold bg-green-100 px-4 py-2 rounded-xl border-2 border-green-300 shadow-sm">
+          🎁 答對三條題目可以獲得一個印章！
+        </span>
+      </p>
+      <button 
+        onclick="startGame()"
+        class="w-full bg-orange-500 hover:bg-orange-400 text-white font-bold text-2xl py-4 px-8 rounded-full shadow-[0_6px_0_#c2410c] active:shadow-[0_0px_0_#c2410c] active:translate-y-[6px] transition-all"
+      >
+        準備開始！
+      </button>
+    </div>
+  </div>
+
+  <!-- ================= 遊戲進行畫面 ================= -->
+  <div id="playing-screen" class="hidden flex flex-col min-h-screen bg-orange-100 relative">
+    
+    <!-- 頂部資訊列 -->
+    <div class="flex justify-between items-center bg-white p-4 shadow-md rounded-b-3xl mx-4 border-b-4 border-orange-200 z-10">
+      <div class="flex items-center gap-4">
+        <div class="bg-red-100 border-2 border-red-400 rounded-full px-6 py-2 flex items-center">
+           <span class="text-2xl mr-2">⏱️</span>
+           <span id="time-display" class="text-3xl font-black text-gray-800">00:30</span>
+        </div>
+      </div>
+      <div class="bg-yellow-100 border-2 border-yellow-400 rounded-full px-6 py-2 flex items-center">
+          <span class="text-2xl mr-2">⭐</span>
+          <span id="score-display" class="text-3xl font-black text-yellow-700">答對: 0</span>
+      </div>
+    </div>
+
+    <!-- 氣泡特效容器 -->
+    <div id="bubbles-container" class="absolute inset-0 pointer-events-none z-50 overflow-hidden"></div>
+
+    <!-- 主要遊戲區 -->
+    <div class="flex-1 flex flex-col items-center justify-center relative w-full max-w-4xl mx-auto p-4">
+      
+      <div class="flex flex-col md:flex-row items-center justify-center gap-8 w-full mb-6">
+        
+        <!-- 左側：廚師貓 -->
+        <div class="w-40 h-40 flex items-center justify-center transition-transform duration-300 relative">
+           <div id="cat-face" class="text-[120px]">🐱‍🍳</div>
+           
+           <!-- 錯誤提示氣泡 -->
+           <div id="wrong-bubble" class="hidden absolute -top-4 -right-8 bg-white border-4 border-red-400 text-red-600 font-bold px-4 py-2 rounded-2xl shadow-lg z-20 animate-pulse text-xl whitespace-nowrap">
+             哎呀，看錯啦！
+           </div>
+        </div>
+
+        <!-- 右側：靜態時鐘顯示 -->
+        <div class="relative">
+          <!-- 時鐘變成蛋糕的特效 -->
+          <div id="cake-overlay" class="hidden absolute inset-0 z-20 flex items-center justify-center animate-scale-in">
+            <div class="text-[160px] filter drop-shadow-2xl">🎂</div>
+          </div>
+
+          <svg id="clock-svg" width="280" height="280" viewBox="0 0 300 300" class="drop-shadow-xl transition-opacity duration-300">
+            <!-- 鐘面外框 -->
+            <circle cx="150" cy="150" r="140" fill="#ffffff" stroke="#fb923c" strokeWidth="12" />
+            <circle cx="150" cy="150" r="125" fill="#fff7ed" />
+            
+            <!-- 刻度與數字 (由 JS 生成) -->
+            <g id="clock-ticks"></g>
+
+            <!-- 時針 (紅色) -->
+            <line id="hour-hand" x1="150" y1="150" x2="150" y2="90" stroke="#ef4444" stroke-width="14" stroke-linecap="round" />
+            <!-- 分針 (藍色) -->
+            <line id="minute-hand" x1="150" y1="150" x2="150" y2="60" stroke="#3b82f6" stroke-width="10" stroke-linecap="round" />
+            
+            <!-- 中心點 -->
+            <circle cx="150" cy="150" r="10" fill="#1f2937" />
+            <circle cx="150" cy="150" r="4" fill="#ffffff" />
+          </svg>
+        </div>
+      </div>
+
+      <!-- 底部選項區 (A, B, C, D) -->
+      <div class="w-full max-w-2xl bg-white p-6 rounded-3xl shadow-lg border-4 border-orange-200">
+        <h3 class="text-2xl text-center font-bold text-orange-800 mb-4">這個鐘面是幾時幾分？</h3>
+        <div id="options-container" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <!-- 選項由 JS 生成 -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 遊戲結束畫面 ================= -->
+  <div id="gameover-screen" class="hidden flex flex-col items-center justify-center min-h-screen p-4">
+    <div class="bg-white p-8 rounded-3xl shadow-xl max-w-2xl w-full text-center border-4 border-yellow-400 relative overflow-hidden">
+      <h2 class="text-4xl font-black text-orange-600 mb-2">時間達人獎狀</h2>
+      <p id="final-rating-title" class="text-2xl font-bold text-yellow-600 mb-6"></p>
+      <div class="text-xl text-gray-700 mb-6">
+        你在 30 秒內答對了 <span id="final-score" class="text-3xl font-black text-orange-500"></span> 題！
+        <p id="final-rating-msg" class="mt-2 text-lg"></p>
+      </div>
+      
+      <!-- 搞笑動畫：時鐘指針變貓鬚 -->
+      <div class="flex justify-center mb-8">
+        <svg width="200" height="200" viewBox="0 0 200 200" class="animate-bounce">
+          <circle cx="100" cy="100" r="80" fill="#fcd34d" stroke="#d97706" stroke-width="6" />
+          <path d="M 40 40 L 70 80 L 130 80 L 160 40 Z" fill="#fcd34d" stroke="#d97706" stroke-width="6" stroke-linejoin="round"/>
+          <circle cx="75" cy="90" r="10" fill="#451a03" />
+          <circle cx="125" cy="90" r="10" fill="#451a03" />
+          <path d="M 95 110 Q 100 115 105 110" stroke="#451a03" stroke-width="4" fill="none" />
+          <path d="M 85 120 Q 100 130 115 120" stroke="#451a03" stroke-width="4" fill="none" />
+          <g class="animate-[spin_3s_linear_infinite]" style="transform-origin: 70px 110px">
+            <line x1="70" y1="110" x2="20" y2="105" stroke="#ef4444" stroke-width="6" stroke-linecap="round" />
+          </g>
+          <g class="animate-[spin_2s_linear_infinite_reverse]" style="transform-origin: 130px 110px">
+            <line x1="130" y1="110" x2="180" y2="105" stroke="#3b82f6" stroke-width="6" stroke-linecap="round" />
+          </g>
+        </svg>
+      </div>
+      <button 
+        onclick="showStartScreen()"
+        class="bg-blue-500 hover:bg-blue-400 text-white font-bold text-2xl py-4 px-10 rounded-full shadow-[0_6px_0_#1d4ed8] active:shadow-none active:translate-y-[6px] transition-all"
+      >
+        再玩一次
+      </button>
+    </div>
+  </div>
+
+  <script>
+    // --- 遊戲狀態 ---
+    let timeLeft = 30;
+    let score = 0;
+    let timerInterval;
+    let targetTime = { hour: 12, minute: 0 };
+    let currentOptions = [];
+    let isLocked = false;
+
+    // --- DOM 元素快取 ---
+    const screens = {
+      start: document.getElementById('start-screen'),
+      playing: document.getElementById('playing-screen'),
+      gameover: document.getElementById('gameover-screen')
+    };
+    const timeDisplay = document.getElementById('time-display');
+    const scoreDisplay = document.getElementById('score-display');
+    const clockSvg = document.getElementById('clock-svg');
+    const hourHand = document.getElementById('hour-hand');
+    const minuteHand = document.getElementById('minute-hand');
+    const optionsContainer = document.getElementById('options-container');
+    const catFace = document.getElementById('cat-face');
+    const wrongBubble = document.getElementById('wrong-bubble');
+    const cakeOverlay = document.getElementById('cake-overlay');
+    const bubblesContainer = document.getElementById('bubbles-container');
+
+    // --- 初始化鐘面刻度 ---
+    function initClockFace() {
+      const ticksGroup = document.getElementById('clock-ticks');
+      let html = '';
+      
+      // 12個小時刻度與數字
+      for (let i = 0; i < 12; i++) {
+        const angle = (i * 30 - 90) * (Math.PI / 180);
+        const x1 = 150 + 115 * Math.cos(angle);
+        const y1 = 150 + 115 * Math.sin(angle);
+        const x2 = 150 + 125 * Math.cos(angle);
+        const y2 = 150 + 125 * Math.sin(angle);
+        const tx = 150 + 95 * Math.cos(angle);
+        const ty = 150 + 95 * Math.sin(angle);
+        
+        html += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#fb923c" stroke-width="4" stroke-linecap="round"></line>`;
+        html += `<text x="${tx}" y="${ty}" text-anchor="middle" dominant-baseline="central" fill="#9a3412" font-size="24" font-weight="bold">${i === 0 ? 12 : i}</text>`;
+      }
+      
+      // 60個分鐘刻度
+      for (let i = 0; i < 60; i++) {
+        if (i % 5 === 0) continue; // 避開小時刻度
+        const angle = (i * 6 - 90) * (Math.PI / 180);
+        const x1 = 150 + 120 * Math.cos(angle);
+        const y1 = 150 + 120 * Math.sin(angle);
+        const x2 = 150 + 125 * Math.cos(angle);
+        const y2 = 150 + 125 * Math.sin(angle);
+        html += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#fdba74" stroke-width="2"></line>`;
+      }
+      ticksGroup.innerHTML = html;
+    }
+    initClockFace();
+
+    // --- 畫面切換 ---
+    function switchScreen(screenName) {
+      screens.start.classList.add('hidden');
+      screens.playing.classList.add('hidden');
+      screens.gameover.classList.add('hidden');
+      screens[screenName].classList.remove('hidden');
+    }
+
+    function showStartScreen() {
+      switchScreen('start');
+    }
+
+    // --- 遊戲邏輯 ---
+    function startGame() {
+      score = 0;
+      timeLeft = 30;
+      updateScoreUI();
+      updateTimeUI();
+      switchScreen('playing');
+      generateNewTime();
+      
+      clearInterval(timerInterval);
+      timerInterval = setInterval(() => {
+        timeLeft--;
+        updateTimeUI();
+        if (timeLeft <= 0) {
+          endGame();
+        }
+      }, 1000);
+    }
+
+    function generateNewTime() {
+      isLocked = false;
+      resetFeedbackUI();
+
+      // 產生正確答案
+      const h = Math.floor(Math.random() * 12) + 1;
+      const m = Math.floor(Math.random() * 12) * 5;
+      targetTime = { hour: h, minute: m };
+      
+      // 更新時鐘指針
+      updateClockHands(h, m);
+
+      // 產生陷阱選項
+      const options = [{ hour: h, minute: m }];
+      
+      // 陷阱1: 錯認小時 (常見於分針超過30分時)
+      const dh1 = Math.random() > 0.5 ? (h % 12) + 1 : (h === 1 ? 12 : h - 1);
+      options.push({ hour: dh1, minute: m });
+
+      // 陷阱2: 錯認分鐘 (+5 或 -5 分鐘)
+      let dm = m + 5;
+      if (dm >= 60) dm = 0;
+      if (Math.random() > 0.5) dm = (m - 5 < 0) ? 55 : m - 5;
+      options.push({ hour: h, minute: dm });
+
+      // 陷阱3: 隨機時間
+      let rh, rm;
+      do {
+        rh = Math.floor(Math.random() * 12) + 1;
+        rm = Math.floor(Math.random() * 12) * 5;
+      } while (options.some(o => o.hour === rh && o.minute === rm));
+      options.push({ hour: rh, minute: rm });
+
+      // 打亂順序
+      currentOptions = options.sort(() => Math.random() - 0.5);
+      renderOptions();
+    }
+
+    // 計算並繪製指針
+    function updateClockHands(h, m) {
+      const minuteAngle = (m / 60) * 360;
+      const hourAngle = ((h % 12) / 12) * 360 + (m / 60) * 30;
+
+      const getCoords = (angle, length) => {
+        const rad = (angle - 90) * (Math.PI / 180);
+        return {
+          x: 150 + length * Math.cos(rad),
+          y: 150 + length * Math.sin(rad)
+        };
+      };
+
+      const minCoords = getCoords(minuteAngle, 90);
+      const hrCoords = getCoords(hourAngle, 60);
+
+      minuteHand.setAttribute('x2', minCoords.x);
+      minuteHand.setAttribute('y2', minCoords.y);
+      hourHand.setAttribute('x2', hrCoords.x);
+      hourHand.setAttribute('y2', hrCoords.y);
+    }
+
+    // 格式化時間文字
+    function formatTimeText(h, m) {
+      const mm = m === 0 ? '00' : (m < 10 ? '0' + m : m);
+      return `${h} 時 ${mm} 分`;
+    }
+
+    // 渲染選項按鈕
+    function renderOptions(selectedIndex = null, status = null) {
+      const labels = ['A', 'B', 'C', 'D'];
+      let html = '';
+
+      currentOptions.forEach((opt, idx) => {
+        const isCorrectOpt = opt.hour === targetTime.hour && opt.minute === targetTime.minute;
+        let btnClass = "bg-orange-50 hover:bg-orange-100 border-4 border-orange-300 text-gray-800 shadow-[0_4px_0_#fdba74] active:shadow-none active:translate-y-[4px]";
+        
+        if (status) {
+          if (selectedIndex === idx) {
+            btnClass = status === 'correct' 
+              ? "bg-green-400 border-green-500 text-white shadow-none translate-y-[4px]" 
+              : "bg-red-400 border-red-500 text-white shadow-none translate-y-[4px]";
+          } else if (isCorrectOpt) {
+            // 答錯時高亮正確答案
+            btnClass = "bg-green-400 border-green-500 text-white animate-pulse shadow-none";
+          } else {
+            // 其他選項變灰
+            btnClass = "bg-gray-100 border-gray-300 text-gray-400 shadow-none opacity-50";
+          }
+        }
+
+        html += `
+          <button 
+            onclick="handleOptionClick(${idx})"
+            class="flex items-center text-left p-4 rounded-2xl transition-all duration-200 ${btnClass}"
+          >
+            <div class="w-12 h-12 flex items-center justify-center bg-white/40 rounded-full text-2xl font-black mr-4 shadow-sm text-inherit">
+              ${labels[idx]}
+            </div>
+            <div class="text-3xl font-bold tracking-wide text-inherit">
+              ${formatTimeText(opt.hour, opt.minute)}
+            </div>
+          </button>
+        `;
+      });
+      optionsContainer.innerHTML = html;
+    }
+
+    // 處理玩家點擊
+    function handleOptionClick(index) {
+      if (isLocked) return;
+      isLocked = true;
+
+      const selectedOpt = currentOptions[index];
+      const isCorrect = selectedOpt.hour === targetTime.hour && selectedOpt.minute === targetTime.minute;
+
+      renderOptions(index, isCorrect ? 'correct' : 'wrong');
+
+      if (isCorrect) {
+        score++;
+        updateScoreUI();
+        
+        // 答對動畫
+        catFace.innerText = '😻';
+        catFace.classList.add('animate-bounce');
+        clockSvg.classList.replace('opacity-100', 'opacity-0');
+        cakeOverlay.classList.remove('hidden');
+        spawnBubbles();
+
+        setTimeout(() => {
+          if (timeLeft > 0) generateNewTime();
+        }, 1200);
+
+      } else {
+        // 答錯動畫
+        catFace.innerText = '😿';
+        catFace.classList.add('animate-shake');
+        wrongBubble.classList.remove('hidden');
+
+        setTimeout(() => {
+          if (timeLeft > 0) generateNewTime();
+        }, 1500);
+      }
+    }
+
+    // 重置視覺回饋
+    function resetFeedbackUI() {
+      catFace.innerText = '🐱‍🍳';
+      catFace.className = 'text-[120px] transition-transform duration-300';
+      wrongBubble.classList.add('hidden');
+      clockSvg.classList.replace('opacity-0', 'opacity-100');
+      cakeOverlay.classList.add('hidden');
+    }
+
+    // 氣泡特效
+    function spawnBubbles() {
+      bubblesContainer.innerHTML = '';
+      for (let i = 0; i < 5; i++) {
+        const bubble = document.createElement('div');
+        bubble.className = 'absolute text-4xl bubble-anim';
+        bubble.innerText = '✨';
+        bubble.style.left = (Math.random() * 60 + 20) + '%';
+        bubble.style.bottom = '20%';
+        bubble.style.animationDelay = (Math.random() * 0.2) + 's';
+        bubblesContainer.appendChild(bubble);
+      }
+    }
+
+    // 更新計分與時間UI
+    function updateScoreUI() {
+      scoreDisplay.innerText = `答對: ${score}`;
+    }
+
+    function updateTimeUI() {
+      const displayLeft = timeLeft < 0 ? 0 : timeLeft;
+      const formatted = displayLeft < 10 ? `0${displayLeft}` : displayLeft;
+      timeDisplay.innerText = `00:${formatted}`;
+      
+      if (displayLeft <= 10) {
+        timeDisplay.classList.add('text-red-600', 'animate-pulse');
+        timeDisplay.classList.remove('text-gray-800');
+      } else {
+        timeDisplay.classList.remove('text-red-600', 'animate-pulse');
+        timeDisplay.classList.add('text-gray-800');
+      }
+    }
+
+    // 遊戲結束
+    function endGame() {
+      clearInterval(timerInterval);
+      
+      let ratingTitle = "";
+      let ratingMsg = "";
+      
+      if (score >= 4) {
+        ratingTitle = "三星總廚 👨‍🍳🌟🌟🌟";
+        ratingMsg = "太厲害了！你的時間觀念超精準！";
+      } else if (score >= 2) {
+        ratingTitle = "二星甜品師 🧑‍🍳🌟🌟";
+        ratingMsg = "做得好！你已經能準確讀出時間！";
+      } else if (score >= 1) {
+        ratingTitle = "一星小幫廚 👦🍳🌟";
+        ratingMsg = "不錯喔！繼續努力練習看鐘面！";
+      } else {
+        ratingTitle = "見習生 🧹";
+        ratingMsg = "差一點點，下次看清楚時針和分針喔！";
+      }
+
+      document.getElementById('final-score').innerText = score;
+      document.getElementById('final-rating-title').innerText = ratingTitle;
+      document.getElementById('final-rating-msg').innerText = ratingMsg;
+      
+      switchScreen('gameover');
+    }
+  </script>
+</body>
+</html>
